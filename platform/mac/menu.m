@@ -2,29 +2,38 @@
 #import <ServiceManagement/ServiceManagement.h>
 #import "mac.h"
 
-extern void kr_menu(NSMenu *menu);
-extern void kr_action(uint8_t tag);
-extern void kr_refresh(void);
-
 @interface MenuController : NSObject <NSApplicationDelegate, NSMenuDelegate>
 - (void)performAction:(NSMenuItem *)item;
 @end
 
 static NSStatusItem *statusItem;
 
-void kr_status(const char *name, const char *label) {
+void kr_status(uint8_t icon_kind, const char *label) {
+    NSString *symbol = @"drop";
+    if (icon_kind == KR_ICON_ACTIVE) symbol = @"drop.fill";
+    else if (icon_kind == KR_ICON_WARNING) symbol = @"exclamationmark.triangle";
     NSStatusBarButton *button = statusItem.button;
-    button.image = [NSImage imageWithSystemSymbolName:@(name) accessibilityDescription:nil];
+    button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
     button.toolTip = @(label);
     button.accessibilityLabel = @(label);
 }
 
-NSMenuItem *kr_item(const char *title, uint8_t tag) {
+void kr_menu_clear(void *menu) {
+    [(__bridge NSMenu *)menu removeAllItems];
+}
+
+void kr_menu_item(void *menu, const char *title, uint8_t tag, bool checked, const char *shortcut) {
+    NSString *keyEq = (shortcut && shortcut[0]) ? @(shortcut) : @"";
     NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@(title)
-        action:tag ? @selector(performAction:) : nil keyEquivalent:@""];
+        action:tag ? @selector(performAction:) : nil keyEquivalent:keyEq];
     item.target = NSApp.delegate;
     item.tag = tag;
-    return item;
+    if (checked) item.state = NSControlStateValueOn;
+    [(__bridge NSMenu *)menu addItem:item];
+}
+
+void kr_menu_divider(void *menu) {
+    [(__bridge NSMenu *)menu addItem:[NSMenuItem separatorItem]];
 }
 
 void kr_error(NSString *message) {
@@ -51,6 +60,7 @@ void kr_quit(void) {
 
 @implementation MenuController
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    (void)notification;
     statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     statusItem.autosaveName = @"KeyRemap";
     statusItem.menu = [[NSMenu alloc] initWithTitle:@"KeyRemap"];
@@ -62,7 +72,7 @@ void kr_quit(void) {
 
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     kr_refresh();
-    kr_menu(menu);
+    kr_menu((__bridge void *)menu);
 }
 
 - (void)performAction:(NSMenuItem *)item {
@@ -70,11 +80,14 @@ void kr_quit(void) {
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag {
+    (void)app;
+    (void)flag;
     [statusItem.button performClick:nil];
     return YES;
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
+    (void)notification;
     kr_stop();
 }
 @end
@@ -82,7 +95,7 @@ void kr_quit(void) {
 static dispatch_source_t handleSignal(int sig) {
     signal(sig, SIG_IGN);
     dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, sig, 0,
-                                                       dispatch_get_main_queue());
+                                                      dispatch_get_main_queue());
     dispatch_source_set_event_handler(source, ^{
         if (sig == SIGHUP) {
             kr_reload();

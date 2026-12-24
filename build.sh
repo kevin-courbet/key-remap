@@ -8,7 +8,7 @@ mkdir -p build
 if [ -e "$app" ]; then rm -rf "$app"; fi
 mkdir -p "$app/Contents/MacOS" "$resources"
 plutil -lint Info.plist
-clang -fobjc-arc -Wall -Wextra -Werror -fsyntax-only mac.m menu.m profile.m
+clang -fobjc-arc -Iplatform -Iplatform/mac -Wall -Wextra -Werror -fsyntax-only platform/mac/mac.m platform/mac/menu.m platform/mac/profile.m
 blood check
 blood lint
 blood build -o "$bin"

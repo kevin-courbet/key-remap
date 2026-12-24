@@ -4,11 +4,21 @@ Package {
     toolchain: "0.0.22"
     caps: [.Env, .Stdio]
     ffi: .Some { value: Ffi {
-        symbols: ["kr_*", "CGEvent*", "CFRelease", "removeAllItems", "addItem:", "NSMenuItem", "separatorItem", "setState:", "setKeyEquivalent:", "NSString", "stringWithUTF8String:"]
+        symbols: ["kr_*"]
+        common: Link {
+            include_dirs: ["platform"]
+        }
         macos: Link {
-            c_sources: ["mac.m", "menu.m", "profile.m"]
+            c_sources: ["platform/mac/mac.m", "platform/mac/menu.m", "platform/mac/profile.m"]
+            include_dirs: ["platform", "platform/mac"]
             c_flags: ["-fobjc-arc", "-Wall", "-Wextra"]
             frameworks: ["AppKit", "CoreGraphics", "IOKit", "ServiceManagement"]
+        }
+        windows: Link {
+            c_sources: ["platform/win/keys.c", "platform/win/win.c", "platform/win/menu.c", "platform/win/profile.c"]
+            include_dirs: ["platform", "platform/win"]
+            c_flags: ["-std=c11", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-Wall", "-Wextra"]
+            libs: ["user32", "shell32", "advapi32", "gdi32", "ole32", "runtimeobject", "uuid"]
         }
     } }
 }
