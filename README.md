@@ -2,13 +2,12 @@
 
 # KeyRemap
 
-KeyRemap is a lightweight macOS key remapper with a **1.82 MB download** and a **2.05 MB installed size**.
-With remapping active, we measured **14.4 MiB of memory at idle** on Apple Silicon.
+KeyRemap is a lightweight macOS key remapper. It takes **2.05 MB** on disk and uses about **14 MiB of memory** at idle.
 
 Remap keys and give a modifier a second action when you tap it alone.
 Configure your mappings in one local JSON file and control them from the menu bar.
 
-**[Download for Apple Silicon](https://github.com/kevin-courbet/key-remap/releases/latest)** · [Configuration](docs/configuration.md) · [Build from source](#build-from-source)
+**[Download for Apple Silicon (1.82 MB)](https://github.com/kevin-courbet/key-remap/releases/latest)** · [Configuration](docs/configuration.md) · [Build from source](#build-from-source)
 
 ## Install
 
