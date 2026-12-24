@@ -2,17 +2,18 @@
 
 # KeyRemap
 
-Remap keys on macOS and give a modifier a second action when you tap it alone.
-KeyRemap is a lightweight menu bar app. You control the mappings in one local JSON file.
+KeyRemap is a lightweight macOS key remapper with a **1.82 MB download** and a **2.05 MB installed size**.
+With remapping active, we measured **14.4 MiB of memory at idle** on Apple Silicon.
 
-The v1.0.0 download is **1.82 MB**. The app takes **2.05 MB** after extraction, including a 291 KB executable.
-In one idle measurement on Apple Silicon, macOS reported a **14.4 MiB memory footprint** with remapping active.
+Remap keys and give a modifier a second action when you tap it alone.
+Configure your mappings in one local JSON file and control them from the menu bar.
 
 **[Download for Apple Silicon](https://github.com/kevin-courbet/key-remap/releases/latest)** · [Configuration](docs/configuration.md) · [Build from source](#build-from-source)
 
 ## Install
 
 KeyRemap requires macOS 15 or later on Apple Silicon. The ZIP includes the app and license.
+The app bundle includes a 291 KB executable.
 The app has an ad hoc signature and lacks Apple notarization. Gatekeeper can block the first launch.
 
 1. Download the ZIP and its `.sha256` file from the same release.
