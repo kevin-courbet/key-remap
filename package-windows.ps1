@@ -1,6 +1,6 @@
 param(
     [string]$IdentityName = "KevinCourbet.KeyRemap",
-    [string]$Publisher = "CN=KevinCourbet",
+    [string]$Publisher = "CN=E7449C3B-2753-4F65-AE20-E4DF9A2107A7",
     [string]$PublisherDisplayName = "Kevin Courbet",
     [switch]$SelfSign
 )
@@ -76,7 +76,20 @@ try {
     Remove-Item -LiteralPath $aliasConfig -Force -ErrorAction SilentlyContinue
 }
 
-# Stage MSIX package layout.
+function Resolve-SdkTool {
+    param([string]$ToolName)
+    $cmd = Get-Command $ToolName -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    if ($cmd) { return $cmd }
+    $sdkBins = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\$ToolName" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending
+    if ($sdkBins) { return $sdkBins[0].FullName }
+    throw "$ToolName not found. Install the Windows 10/11 SDK."
+}
+
+$makepri = Resolve-SdkTool "makepri.exe"
+$makeappx = Resolve-SdkTool "makeappx.exe"
+
+# Stage MSIX package layout with the 45-file Store visual asset matrix.
 $stage = Join-Path $root "build\msix-stage"
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $stage "Assets") | Out-Null
@@ -85,20 +98,30 @@ Copy-Item -LiteralPath $exe -Destination (Join-Path $stage "KeyRemap.exe")
 Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $stage "LICENSE")
 Copy-Item -Path "windows\Assets\*.png" -Destination (Join-Path $stage "Assets\")
 
+$manifestPath = Join-Path $stage "AppxManifest.xml"
 $manifest = Get-Content -LiteralPath "windows\AppxManifest.xml" -Raw
 $manifest = $manifest.Replace("__IDENTITY_NAME__", $IdentityName)
 $manifest = $manifest.Replace("__PUBLISHER__", $Publisher)
 $manifest = $manifest.Replace("__PUBLISHER_DISPLAY_NAME__", $PublisherDisplayName)
 $manifest = $manifest.Replace("__VERSION__", $version)
-[System.IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $manifest, (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
 
-$makeappx = Get-Command makeappx.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-if (-not $makeappx) {
-    $sdkBins = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending
-    if ($sdkBins) { $makeappx = $sdkBins[0].FullName }
+# Build a single resources.pri (strip <packaging> so makepri emits one standalone PRI file).
+$priCfg = Join-Path $root "build\priconfig.xml"
+if (Test-Path -LiteralPath $priCfg) { Remove-Item -LiteralPath $priCfg -Force }
+& $makepri createconfig /cf $priCfg /dq en-US /pv 10.0.0 /o
+if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed ($LASTEXITCODE)" }
+
+$priXml = [xml](Get-Content -LiteralPath $priCfg -Raw)
+foreach ($node in @($priXml.SelectNodes("//packaging"))) {
+    [void]$node.ParentNode.RemoveChild($node)
 }
-if (-not $makeappx) { throw "makeappx.exe not found. Install the Windows 10/11 SDK." }
+$priXml.Save($priCfg)
+
+$priOut = Join-Path $stage "resources.pri"
+& $makepri new /pr $stage /cf $priCfg /mn $manifestPath /of $priOut /o
+if ($LASTEXITCODE -ne 0) { throw "makepri new failed ($LASTEXITCODE)" }
+Remove-Item -LiteralPath $priCfg -Force -ErrorAction SilentlyContinue
 
 $msix = Join-Path $root "build\KeyRemap-$version-Windows-x64.msix"
 if (Test-Path -LiteralPath $msix) { Remove-Item -LiteralPath $msix -Force }
@@ -106,13 +129,7 @@ if (Test-Path -LiteralPath $msix) { Remove-Item -LiteralPath $msix -Force }
 if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed ($LASTEXITCODE)" }
 
 if ($SelfSign) {
-    $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-    if (-not $signtool) {
-        $sdkBins = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending
-        if ($sdkBins) { $signtool = $sdkBins[0].FullName }
-    }
-    if (-not $signtool) { throw "signtool.exe not found." }
+    $signtool = Resolve-SdkTool "signtool.exe"
     $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature `
         -FriendlyName "KeyRemap Dev Signing" -CertStoreLocation "Cert:\CurrentUser\My" `
         -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
