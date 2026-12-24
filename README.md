@@ -15,6 +15,16 @@ KeyRemap requires macOS 15 or later on Apple Silicon. The ZIP includes the app a
 The app bundle includes a 291 KB executable.
 The app has an ad hoc signature and lacks Apple notarization. Gatekeeper can block the first launch.
 
+### Homebrew
+
+```sh
+brew install --cask kevin-courbet/tap/key-remap
+```
+
+If Homebrew prompts to trust the tap, run `brew trust kevin-courbet/tap` and re-run the install command.
+
+### Direct download
+
 1. Download the ZIP and its `.sha256` file from the same release.
 2. In the download folder, run `shasum -a 256 -c KeyRemap-*-macOS-arm64.zip.sha256`.
 3. Extract the ZIP. Move `KeyRemap.app` to Applications and open it.

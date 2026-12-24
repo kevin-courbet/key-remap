@@ -11,8 +11,31 @@ The local release gate works without GitHub. GitHub Actions also checks the buil
 6. Before publication, verify that `main` still names the tested commit and the archive still matches the recorded checksum.
 7. Publish the exact ZIP and checksum in a GitHub Release tagged `v<version>` at that commit.
 8. Download the release assets and verify the checksum again.
+9. Update `Casks/key-remap.rb` in `kevin-courbet/homebrew-tap` with `sh cask.sh` (pass `--notarized` for notarized releases) and audit it with `brew audit --cask`.
 
 `package.sh` checks the native code, runs Blood checks and lint, builds the app and compiles the icon.
 It signs the bundle locally, verifies the extracted archive and validates the example profile.
 The release notes must state the architecture, minimum macOS version and notarization status.
 Personal profiles, credentials and signing keys stay outside the release.
+
+## Developer ID signing and notarization
+
+When an Apple Developer Program account is available, store notarization credentials in the macOS Keychain once:
+
+```sh
+xcrun notarytool store-credentials keyremap-notary \
+  --apple-id "<apple-id>" \
+  --team-id "<team-id>" \
+  --password "<app-specific-password>"
+```
+
+Then run `package.sh` with both `SIGN_IDENTITY` and `NOTARY_PROFILE` set:
+
+```sh
+SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)" \
+NOTARY_PROFILE="keyremap-notary" \
+sh package.sh
+```
+
+`build.sh` signs the bundle with `--options runtime --timestamp`, and `package.sh` submits the archive to Apple's notary service, staples the ticket to `KeyRemap.app`, and verifies `codesign`, `stapler validate`, and `spctl --assess` on the unpacked release bundle.
+Setting `NOTARY_PROFILE` without a Developer ID `SIGN_IDENTITY` exits with an error.

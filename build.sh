@@ -19,6 +19,10 @@ xcrun actool --compile "$icons" --platform macosx --minimum-deployment-target 15
     --target-device mac --app-icon KeyRemap --output-partial-info-plist "$icons/icons.plist" KeyRemap.icon
 cp "$icons/KeyRemap.icns" "$icons/Assets.car" "$resources/"
 /usr/libexec/PlistBuddy -c "Merge $icons/icons.plist" "$app/Contents/Info.plist"
-codesign --force --options runtime --sign - "$app"
+if [ -n "${SIGN_IDENTITY:-}" ] && [ "$SIGN_IDENTITY" != "-" ]; then
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"
+else
+    codesign --force --options runtime --sign - "$app"
+fi
 codesign --verify --strict "$app"
 "$bin" --check examples/config.json
