@@ -1,0 +1,9 @@
+{
+  "mappings": [
+    { "from": "f13", "to": "home" },
+    { "from": "f14", "to": "end" }
+  ],
+  "taps": [
+    { "modifier": "right_option", "key": "return", "timeout_ms": 250 }
+  ]
+}

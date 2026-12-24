@@ -1,0 +1,35 @@
+{
+  "fill-specializations": [
+    { "value": { "automatic-gradient": "srgb:0.93,0.94,0.97,1" } },
+    { "appearance": "dark", "value": "automatic" }
+  ],
+  "groups": [
+    {
+      "name": "Control",
+      "layers": [
+        {
+          "name": "Control",
+          "image-name": "Control.svg",
+          "fill": { "solid": "srgb:1,1,1,1" }
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0.35 },
+      "specular": true
+    },
+    {
+      "name": "Blood",
+      "layers": [
+        {
+          "name": "Drop",
+          "image-name": "Drop.svg",
+          "fill": { "automatic-gradient": "display-p3:0.93,0.025,0.16,1" },
+          "glass": true
+        }
+      ],
+      "shadow": { "kind": "layer-color", "opacity": 0.55 },
+      "specular": true,
+      "translucency": { "enabled": true, "value": 0.15 }
+    }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}

@@ -1,0 +1,103 @@
+namespace remap
+
+@repr(transparent) @derive(Copy)
+pub struct Menu { priv raw: u64 }
+@repr(transparent) @derive(Copy)
+priv struct Item { priv raw: u64 }
+@repr(transparent) @derive(Copy)
+priv struct Class { priv raw: u64 }
+@repr(transparent) @derive(Copy)
+priv struct Text { priv raw: u64 }
+
+priv extern service AppKit {
+    @objc_class("NSMenuItem") fn items() -> Class
+    @objc_class("NSString") fn strings() -> Class
+    @objc("stringWithUTF8String:") fn text(cls: Class, utf8: std.ffi.CStr) -> Text
+    @objc("removeAllItems") fn clear(menu: Menu)
+    @objc("addItem:") fn add(menu: Menu, item: Item)
+    @objc("separatorItem") fn divider(cls: Class) -> Item
+    @objc("setState:") fn check(item: Item, state: i64)
+    @objc("setKeyEquivalent:") fn shortcut(item: Item, key: Text)
+    fn item(title: std.ffi.CStr, action: u8) -> Item = "kr_item"
+    fn status(symbol: std.ffi.CStr, label: std.ffi.CStr) = "kr_status"
+    fn empty() -> bool = "kr_empty"
+    fn active() -> bool = "kr_active"
+    fn authorized() -> bool = "kr_authorized"
+    fn start() = "kr_start"
+    fn stop() = "kr_stop"
+    fn edit() = "kr_edit"
+    fn reload() = "kr_reload"
+    fn login_enabled() -> bool = "kr_login_enabled"
+    fn login(enabled: bool) -> u8 = "kr_login"
+    fn settings(privacy: bool) = "kr_settings"
+    fn quit() = "kr_quit"
+}
+
+priv const STATUS: u8 = 0
+priv const PAUSE: u8 = 1
+priv const RESUME: u8 = 2
+priv const ACCESS: u8 = 3
+priv const EDIT: u8 = 4
+priv const RELOAD: u8 = 5
+priv const LOGIN: u8 = 6
+priv const QUIT: u8 = 7
+
+@derive(Copy)
+priv enum Mode { Empty, Active, Paused, NeedsAccess }
+
+priv fn mode() -> Mode needs { AppKit } {
+    if AppKit.empty() { return .Empty }
+    if AppKit.active() { return .Active }
+    if AppKit.authorized() { .Paused } else { .NeedsAccess }
+}
+
+@export("kr_refresh")
+pub fn refresh() needs { AppKit } {
+    match mode() {
+        .Empty => AppKit.status(c"drop", c"KeyRemap has no mappings."),
+        .Active => AppKit.status(c"drop.fill", c"KeyRemap is active."),
+        .Paused => AppKit.status(c"drop", c"KeyRemap is paused."),
+        .NeedsAccess => AppKit.status(c"exclamationmark.triangle", c"KeyRemap needs Accessibility access."),
+    }
+}
+
+@export("kr_menu")
+pub fn menu_contents(menu: Menu) needs { AppKit } {
+    AppKit.clear(menu)
+    match mode() {
+        .Empty => AppKit.add(menu, AppKit.item(c"No Mappings", STATUS)),
+        .Active => AppKit.add(menu, AppKit.item(c"Pause Remapping", PAUSE)),
+        .Paused => AppKit.add(menu, AppKit.item(c"Resume Remapping", RESUME)),
+        .NeedsAccess => {
+            AppKit.add(menu, AppKit.item(c"Accessibility Access Required", STATUS))
+            AppKit.add(menu, AppKit.item(c"Open Accessibility Settings…", ACCESS))
+            AppKit.add(menu, AppKit.item(c"Resume Remapping", RESUME))
+        },
+    }
+    AppKit.add(menu, AppKit.item(c"Edit Mappings…", EDIT))
+    AppKit.add(menu, AppKit.item(c"Reload Mappings", RELOAD))
+    AppKit.add(menu, AppKit.divider(AppKit.items()))
+    let login = AppKit.item(c"Open at Login", LOGIN)
+    if AppKit.login_enabled() { AppKit.check(login, 1) }
+    AppKit.add(menu, login)
+    let quit = AppKit.item(c"Quit KeyRemap", QUIT)
+    AppKit.shortcut(quit, AppKit.text(AppKit.strings(), c"q"))
+    AppKit.add(menu, quit)
+}
+
+@export("kr_action")
+pub fn action(tag: u8) needs { AppKit } {
+    match tag {
+        PAUSE => AppKit.stop(),
+        RESUME => AppKit.start(),
+        ACCESS => AppKit.settings(true),
+        EDIT => AppKit.edit(),
+        RELOAD => AppKit.reload(),
+        LOGIN => {
+            if AppKit.login(!AppKit.login_enabled()) != 0 { AppKit.settings(false) }
+        },
+        QUIT => AppKit.quit(),
+        _ => {}
+    }
+    refresh()
+}

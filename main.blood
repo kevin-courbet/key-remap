@@ -1,0 +1,95 @@
+namespace remap
+
+@repr(C) @derive(Copy)
+pub struct Tap {
+    flag: u64
+    timeout_ns: u64
+    modifier: i64
+    target: u16
+}
+
+@repr(transparent) @derive(Copy)
+pub struct Event { priv raw: u64 }
+
+@repr(transparent) @derive(Copy)
+pub struct Proxy { priv raw: u64 }
+
+priv extern service Mac {
+    fn authorize() -> u8 = "kr_authorize"
+    fn login(enabled: bool) -> u8 = "kr_login"
+    fn run() -> u8 = "kr_app"
+    fn check(path: [u8]) -> u8 = "kr_check"
+    fn flags(event: Event) -> u64 = "CGEventGetFlags"
+    fn time(event: Event) -> u64 = "CGEventGetTimestamp"
+    fn keyboard(source: u64, key: u16, down: bool) -> Option<Event> = "CGEventCreateKeyboardEvent"
+    fn set_flags(event: Event, flags: u64) = "CGEventSetFlags"
+    fn post(proxy: Proxy, event: Event) = "CGEventTapPostEvent"
+    fn release(event: Event) = "CFRelease"
+}
+
+@derive(Copy, Eq)
+priv enum Action { Pass, Delay, Chord, Send, Discard }
+
+priv fn decide(modifier_event: bool, down: bool, now: u64, pending: Option<u64>, timeout: u64) -> Action {
+    if modifier_event && down { return .Delay }
+    let .Some(start) = pending else { return .Pass }
+    if !modifier_event {
+        // Secure input can hide a release. Never replay a stale modifier.
+        return if down { .Chord } else { .Pass }
+    }
+    if now >= start && now - start < timeout { .Send } else { .Discard }
+}
+
+priv fn send_key(proxy: Proxy, flags: u64, target: u16) -> bool needs { Mac } {
+    let .Some(down) = Mac.keyboard(0, target, true) else { return false }
+    defer Mac.release(down)
+    let .Some(up) = Mac.keyboard(0, target, false) else { return false }
+    defer Mac.release(up)
+    Mac.set_flags(down, flags)
+    Mac.set_flags(up, flags)
+    Mac.post(proxy, down)
+    Mac.post(proxy, up)
+    true
+}
+
+// The native callback owns the delayed event until the next input.
+priv const PASS: u8 = 0
+priv const DELAY: u8 = 1
+priv const CONSUME: u8 = 2
+priv const FAILED: u8 = 3
+
+@export("kr_filter")
+pub fn filter(proxy: Proxy, event: Event, key: i64, pending: Option<Event>, rule: Tap) -> u8 needs { Mac } {
+    let flags = Mac.flags(event)
+    let held: Option<u64> = if pending is .Some(e) { .Some(Mac.time(e)) } else { .None }
+    match decide(key == rule.modifier, (flags & rule.flag) != 0, Mac.time(event), held, rule.timeout_ns) {
+        .Pass => PASS,
+        .Delay => DELAY,
+        .Chord => {
+            if pending is .Some(e) { Mac.post(proxy, e) }
+            PASS
+        },
+        .Send => if send_key(proxy, flags, rule.target) { CONSUME } else { FAILED },
+        .Discard => CONSUME,
+    }
+}
+
+priv fn command() -> u8 needs { Mac, std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.is_empty() { return Mac.run() }
+    if args.len() == 2 && args[0] == "--check" { return Mac.check(args[1]) }
+    if args.len() == 1 {
+        match args[0] {
+            "--authorize" => { return Mac.authorize() },
+            "--enable" => { return Mac.login(true) },
+            "--disable" => { return Mac.login(false) },
+            _ => {}
+        }
+    }
+    std.sys.Stdio.eprintln("Usage: KeyRemap [--check FILE | --authorize | --enable | --disable]")
+    64
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    provide { Mac } { command() }
+}

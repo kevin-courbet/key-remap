@@ -1,0 +1,14 @@
+Package {
+    name: "remap"
+    entry: "remap.main"
+    toolchain: "0.0.22"
+    caps: [.Env, .Stdio]
+    ffi: .Some { value: Ffi {
+        symbols: ["kr_*", "CGEvent*", "CFRelease", "removeAllItems", "addItem:", "NSMenuItem", "separatorItem", "setState:", "setKeyEquivalent:", "NSString", "stringWithUTF8String:"]
+        macos: Link {
+            c_sources: ["mac.m", "menu.m", "profile.m"]
+            c_flags: ["-fobjc-arc", "-Wall", "-Wextra"]
+            frameworks: ["AppKit", "CoreGraphics", "IOKit", "ServiceManagement"]
+        }
+    } }
+}

@@ -1,0 +1,134 @@
+namespace remap
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct Mapping {
+    from: str
+    to: str
+}
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct TapSetting {
+    modifier: str
+    key: str
+    timeout_ms: u64 = 250
+}
+
+@derive(std.Json) @std.Json(deny_unknown_fields)
+priv struct Settings {
+    mappings: Vec<Mapping> = []
+    taps: Vec<TapSetting> = []
+}
+
+@repr(transparent) @derive(Copy)
+pub struct Profile { priv raw: u64 }
+
+priv extern service Builder {
+    fn map(profile: Profile, source: u64, destination: u64) = "kr_map"
+    fn tap(profile: Profile, rule: Tap) = "kr_tap"
+    fn reject(profile: Profile, message: [u8]) = "kr_reject"
+}
+
+priv struct Invalid { reason: str }
+
+@derive(Copy)
+priv struct Key {
+    usage: u64
+    code: u16
+}
+
+// Each pair is a USB keyboard-page usage and a macOS virtual key code.
+priv fn key(usage: u64, code: u16) -> Key { Key { usage: 0x700000000 | usage, code } }
+
+priv fn resolve(name: str) -> Key fails { Invalid } {
+    match name {
+        "a" => key(4, 0), "b" => key(5, 11), "c" => key(6, 8), "d" => key(7, 2),
+        "e" => key(8, 14), "f" => key(9, 3), "g" => key(10, 5), "h" => key(11, 4),
+        "i" => key(12, 34), "j" => key(13, 38), "k" => key(14, 40), "l" => key(15, 37),
+        "m" => key(16, 46), "n" => key(17, 45), "o" => key(18, 31), "p" => key(19, 35),
+        "q" => key(20, 12), "r" => key(21, 15), "s" => key(22, 1), "t" => key(23, 17),
+        "u" => key(24, 32), "v" => key(25, 9), "w" => key(26, 13), "x" => key(27, 7),
+        "y" => key(28, 16), "z" => key(29, 6),
+        "1" => key(30, 18), "2" => key(31, 19), "3" => key(32, 20), "4" => key(33, 21),
+        "5" => key(34, 23), "6" => key(35, 22), "7" => key(36, 26), "8" => key(37, 28),
+        "9" => key(38, 25), "0" => key(39, 29),
+        "return" => key(40, 36), "escape" => key(41, 53), "backspace" => key(42, 51),
+        "tab" => key(43, 48), "space" => key(44, 49), "minus" => key(45, 27),
+        "equal" => key(46, 24), "left_bracket" => key(47, 33), "right_bracket" => key(48, 30),
+        "backslash" => key(49, 42), "semicolon" => key(51, 41), "quote" => key(52, 39),
+        "grave" => key(53, 50), "comma" => key(54, 43), "period" => key(55, 47),
+        "slash" => key(56, 44), "caps_lock" => key(57, 57),
+        "f1" => key(58, 122), "f2" => key(59, 120), "f3" => key(60, 99),
+        "f4" => key(61, 118), "f5" => key(62, 96), "f6" => key(63, 97),
+        "f7" => key(64, 98), "f8" => key(65, 100), "f9" => key(66, 101),
+        "f10" => key(67, 109), "f11" => key(68, 103), "f12" => key(69, 111),
+        "home" => key(74, 115), "page_up" => key(75, 116), "forward_delete" => key(76, 117),
+        "end" => key(77, 119), "page_down" => key(78, 121), "right" => key(79, 124),
+        "left" => key(80, 123), "down" => key(81, 125), "up" => key(82, 126),
+        "f13" => key(104, 105), "f14" => key(105, 107), "f15" => key(106, 113),
+        "f16" => key(107, 106), "f17" => key(108, 64), "f18" => key(109, 79),
+        "f19" => key(110, 80), "f20" => key(111, 90),
+        "left_control" => key(224, 59), "left_shift" => key(225, 56),
+        "left_option" => key(226, 58), "left_command" => key(227, 55),
+        "right_control" => key(228, 62), "right_shift" => key(229, 60),
+        "right_option" => key(230, 61), "right_command" => key(231, 54),
+        _ => fail Invalid { reason: "Unknown key: $name." },
+    }
+}
+
+// Device-specific flags distinguish each side even when both modifiers are held.
+priv fn modifier_flag(code: u16) -> Option<u64> {
+    match code {
+        59 => .Some(1), 56 => .Some(2), 60 => .Some(4), 55 => .Some(8),
+        54 => .Some(16), 58 => .Some(32), 61 => .Some(64), 62 => .Some(8192),
+        _ => .None,
+    }
+}
+
+priv fn compile_profile(profile: Profile, settings: Settings) needs { Builder } fails { Invalid } {
+    let sources: Set<u64> = Set.new()
+    for row in settings.mappings {
+        let source = resolve(row.from)?
+        let target = resolve(row.to)?
+        if source.usage == target.usage {
+            fail Invalid { reason: "Choose a different destination for ${row.from}." }
+        }
+        if !sources.insert(source.usage) {
+            fail Invalid { reason: "Duplicate mapping for ${row.from}." }
+        }
+        Builder.map(profile, source.usage, target.usage)
+    }
+    let modifiers: Set<u16> = Set.new()
+    for row in settings.taps {
+        let modifier = resolve(row.modifier)?
+        let .Some(flag) = modifier_flag(modifier.code) else {
+            fail Invalid { reason: "${row.modifier} is not a modifier." }
+        }
+        if !modifiers.insert(modifier.code) {
+            fail Invalid { reason: "Duplicate tap for ${row.modifier}." }
+        }
+        let target = resolve(row.key)?
+        if modifier_flag(target.code).is_some() || row.key == "caps_lock" {
+            fail Invalid { reason: "Choose a non-modifier tap key for ${row.modifier}." }
+        }
+        if row.timeout_ms < 1 || row.timeout_ms > 5000 {
+            fail Invalid { reason: "Set timeout_ms between 1 and 5000." }
+        }
+        Builder.tap(profile, Tap {
+            flag, timeout_ns: row.timeout_ms * 1_000_000,
+            modifier: modifier.code.to_i64(), target: target.code,
+        })
+    }
+}
+
+@export("kr_parse")
+pub fn parse(profile: Profile, data: [u8]) needs { Builder } {
+    let settings = std.json.decode_bytes<Settings>(data) catch {
+        error => {
+            Builder.reject(profile, error.format_in(data))
+            return
+        }
+    }
+    compile_profile(profile, settings) catch {
+        Invalid { reason } => Builder.reject(profile, reason)
+    }
+}
